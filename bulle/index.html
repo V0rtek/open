@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bulle vidéo</title>
+<meta name="claude:search" content="Enregistreur vidéo simple pour téléphone, dans l'esprit de Loom. On choisit une image de fond, on se filme dans une bulle ronde qu'on déplace et agrandit du doigt, puis on sauvegarde la vidéo. Écran noir plein écran avec un gros bouton rouge d'enregistrement.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0c0d0f;--ink:#f4f5f6;--mut:#a3a9b0;--red:#e8251a;--pan:#1d2025;--line:#2c3037}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Inter Tight",system-ui,-apple-system,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#stage{flex:1;position:relative;display:grid;place-items:center;padding:10px 10px 0}
+canvas{display:block;border-radius:16px;background:#000;touch-action:none}
+#top{position:absolute;top:18px;left:0;right:0;display:flex;justify-content:center;pointer-events:none}
+#time{background:rgba(0,0,0,.6);padding:6px 14px;border-radius:99px;font-weight:600;font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:8px}
+#time::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--red)}
+#hint{position:absolute;bottom:14px;left:20px;right:20px;text-align:center;font-size:14px;color:#fff;background:rgba(0,0,0,.55);padding:8px 12px;border-radius:12px;pointer-events:none;justify-self:center;max-width:420px}
+#count{position:absolute;inset:0;display:grid;place-items:center;font:700 120px/1 "Inter Tight",system-ui;color:#fff;text-shadow:0 4px 30px rgba(0,0,0,.6);pointer-events:none}
+#bar{display:flex;align-items:center;justify-content:center;gap:14px;padding:14px 12px 16px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.b{min-width:66px;min-height:58px;border:0;border-radius:16px;background:var(--pan);font-weight:600;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 10px}
+.b svg{width:22px;height:22px}
+.b:disabled{opacity:.35}
+#rec{width:80px;height:80px;border-radius:50%;border:5px solid #fff;background:transparent;display:grid;place-items:center;padding:0;flex:none}
+#rec::after{content:"";width:58px;height:58px;border-radius:50%;background:var(--red);transition:all .2s}
+#rec.on::after{width:30px;height:30px;border-radius:7px}
+#rec:disabled{opacity:.35}
+.sheet{position:absolute;inset:0;z-index:5;background:rgba(10,11,13,.94);display:flex;flex-direction:column;justify-content:center;gap:14px;padding:calc(24px + env(safe-area-inset-top)) 22px calc(24px + env(safe-area-inset-bottom));overflow:auto}
+.sheet h1{font-size:36px;line-height:1.05;margin:0 0 4px;font-weight:700}
+.sheet p{margin:0;color:var(--mut);max-width:34em}
+.big{width:100%;max-width:440px;min-height:58px;border-radius:16px;border:1px solid var(--line);background:var(--pan);font-weight:600;font-size:17px;padding:12px 16px;display:flex;align-items:center;justify-content:center;gap:10px}
+.pri{background:var(--red);border-color:var(--red);color:#fff}
+.ok::before{content:"✓";font-weight:700;color:#5fd38a}
+.msg{font-size:15px;color:#ffcf99 !important}
+#out{width:100%;max-height:62vh;border-radius:14px;background:#000}
+.row{display:flex;gap:12px;flex-wrap:wrap}
+.row .big{flex:1 1 140px}
+.hid{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+#vids{position:absolute;width:2px;height:2px;opacity:0;overflow:hidden;pointer-events:none}
+[hidden]{display:none !important}
+@media(prefers-reduced-motion:reduce){#rec::after{transition:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <canvas id="cv" aria-label="Aperçu de la vidéo"></canvas>
+    <div id="top"><div id="time" hidden>0:00</div></div>
+    <div id="hint" hidden></div>
+    <div id="count" hidden></div>
+  </div>
+  <div id="bar">
+    <button class="b" id="imgBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>Image</button>
+    <button id="rec" type="button" aria-label="Enregistrer" disabled></button>
+    <button class="b" id="sizeBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="9"/></svg>Taille</button>
+    <button class="b" id="vidBtn" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3"/></svg>Refilmer</button>
+  </div>
+
+  <div class="sheet" id="start">
+    <h1>Bulle vidéo</h1>
+    <p>Choisis une image de fond, puis allume ta caméra. Tu pourras déplacer ta bulle avec le doigt, même pendant l'enregistrement.</p>
+    <button class="big" id="pickImg" type="button">Choisir l'image de fond</button>
+    <button class="big pri" id="camBtn" type="button">Allumer la caméra</button>
+    <p class="msg" id="camMsg" hidden></p>
+    <button class="big pri" id="filmBtn" type="button" hidden>Me filmer avec la caméra du téléphone</button>
+  </div>
+
+  <div class="sheet" id="done" hidden>
+    <video id="out" controls playsinline></video>
+    <div class="row">
+      <button class="big" id="again" type="button">Recommencer</button>
+      <button class="big pri" id="save" type="button">Sauvegarder</button>
+    </div>
+    <p class="msg" id="saveMsg" hidden></p>
+  </div>
+
+  <input type="file" accept="image/*" id="imgIn" class="hid" tabindex="-1">
+  <input type="file" accept="video/*" capture="user" id="filmIn" class="hid" tabindex="-1">
+  <div id="vids"><video id="lv" playsinline muted autoplay></video><video id="fv" playsinline muted preload="auto"></video></div>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d'), stage = $('stage');
+const lv = $('lv'), fv = $('fv');
+let W = 720, H = 1280;
+let bg = null, src = null, rec = null, chunks = [], blob = null, outUrl = null, t0 = 0, tick = null, moved = false;
+let ac = null, dest = null, dl = null;
+const B = { x: W * 0.72, y: H * 0.78, r: 144 };
+const sizes = [0.14, 0.2, 0.28];
+let sizeI = 1;
+
+if (typeof claude !== 'undefined' && claude.use) claude.use('downloads').then(d => { dl = d; }).catch(() => {});
+
+function setCanvas(w, h) {
+  const mw = Math.min(W, H), nm = Math.min(w, h);
+  B.x = B.x / W * w; B.y = B.y / H * h; B.r = B.r / mw * nm;
+  W = w; H = h; cv.width = W; cv.height = H;
+  clampB(); fit();
+}
+function fit() {
+  const r = stage.getBoundingClientRect();
+  const aw = r.width - 20, ah = r.height - 10;
+  const k = Math.min(aw / W, ah / H);
+  cv.style.width = Math.floor(W * k) + 'px';
+  cv.style.height = Math.floor(H * k) + 'px';
+}
+const ro = new ResizeObserver(fit); ro.observe(stage);
+cv.width = W; cv.height = H; fit();
+
+function clampB() {
+  const m = Math.min(W, H);
+  B.r = Math.max(m * 0.08, Math.min(m * 0.42, B.r));
+  B.x = Math.max(B.r, Math.min(W - B.r, B.x));
+  B.y = Math.max(B.r, Math.min(H - B.r, B.y));
+}
+
+function draw() {
+  ctx.fillStyle = '#15171a'; ctx.fillRect(0, 0, W, H);
+  if (bg) {
+    const iw = bg.naturalWidth, ih = bg.naturalHeight, k = Math.max(W / iw, H / ih);
+    ctx.drawImage(bg, (W - iw * k) / 2, (H - ih * k) / 2, iw * k, ih * k);
+  } else {
+    const g = ctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, '#23272e'); g.addColorStop(1, '#0f1114');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#7d848c'; ctx.font = '600 ' + Math.round(Math.min(W, H) * 0.05) + 'px "Inter Tight", system-ui';
+    ctx.textAlign = 'center'; ctx.fillText('Ton image de fond ici', W / 2, H * 0.4);
+  }
+  ctx.save();
+  ctx.beginPath(); ctx.arc(B.x, B.y, B.r, 0, Math.PI * 2); ctx.closePath();
+  ctx.clip();
+  const v = src && src.v;
+  if (v && v.videoWidth) {
+    const vw = v.videoWidth, vh = v.videoHeight, s = Math.min(vw, vh);
+    const sx = (vw - s) / 2, sy = (vh - s) * 0.35;
+    if (src.mirror) { ctx.translate(B.x * 2, 0); ctx.scale(-1, 1); }
+    ctx.drawImage(v, sx, sy, s, s, B.x - B.r, B.y - B.r, B.r * 2, B.r * 2);
+  } else {
+    ctx.fillStyle = '#3a3f47'; ctx.fill();
+  }
+  ctx.restore();
+  ctx.lineWidth = Math.max(4, B.r * 0.04); ctx.strokeStyle = '#fff';
+  ctx.beginPath(); ctx.arc(B.x, B.y, B.r, 0, Math.PI * 2); ctx.stroke();
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+/* Doigt : glisser = déplacer, pincer = agrandir */
+const P = new Map(); let pinch = null;
+const pt = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; };
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) || 1;
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId); P.set(e.pointerId, pt(e));
+  if (P.size === 2) { const [a, b] = [...P.values()]; pinch = { d: dist(a, b), r: B.r }; }
+});
+cv.addEventListener('pointermove', e => {
+  if (!P.has(e.pointerId)) return;
+  const p = pt(e), q = P.get(e.pointerId); P.set(e.pointerId, p);
+  if (P.size >= 2 && pinch) { const [a, b] = [...P.values()]; B.r = pinch.r * dist(a, b) / pinch.d; }
+  else if (P.size === 1) { B.x += p.x - q.x; B.y += p.y - q.y; }
+  clampB();
+  if (!moved) { moved = true; if (!rec) $('hint').hidden = true; }
+});
+const up = e => { P.delete(e.pointerId); if (P.size < 2) pinch = null; };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+
+$('sizeBtn').addEventListener('click', () => {
+  sizeI = (sizeI + 1) % sizes.length; B.r = Math.min(W, H) * sizes[sizeI]; clampB();
+});
+
+/* Image de fond */
+const pickImage = () => $('imgIn').click();
+$('pickImg').addEventListener('click', pickImage);
+$('imgBtn').addEventListener('click', pickImage);
+$('imgIn').addEventListener('change', () => {
+  const f = $('imgIn').files[0]; if (!f) return;
+  const img = new Image();
+  img.onload = () => {
+    if (bg && bg.src) URL.revokeObjectURL(bg.src);
+    bg = img;
+    const land = img.naturalWidth > img.naturalHeight * 1.1;
+    if (land && W < H) setCanvas(1280, 720);
+    else if (!land && W > H) setCanvas(720, 1280);
+    $('pickImg').classList.add('ok');
+    $('pickImg').textContent = ' Image choisie (changer)';
+  };
+  img.src = URL.createObjectURL(f);
+  $('imgIn').value = '';
+});
+
+/* Caméra en direct */
+function noLive() {
+  $('camMsg').textContent = "La caméra en direct ne s'ouvre pas sur cette page. Filme-toi plutôt avec la caméra du téléphone : ta vidéo apparaît ensuite dans la bulle, et tu la déplaces pendant l'enregistrement.";
+  $('camMsg').hidden = false; $('camBtn').hidden = true; $('filmBtn').hidden = false;
+}
+const pol = document.permissionsPolicy || document.featurePolicy;
+try { if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || (pol && pol.allowsFeature && !pol.allowsFeature('camera'))) noLive(); } catch (e) {}
+
+$('camBtn').addEventListener('click', async () => {
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: { echoCancellation: true, noiseSuppression: true }
+    });
+    lv.srcObject = st; await lv.play().catch(() => {});
+    src = { kind: 'live', stream: st, v: lv, mirror: true };
+    ready();
+  } catch (e) { noLive(); }
+});
+
+/* Vidéo filmée avec l'appareil photo */
+const film = () => $('filmIn').click();
+$('filmBtn').addEventListener('click', film);
+$('vidBtn').addEventListener('click', film);
+$('filmIn').addEventListener('change', () => {
+  const f = $('filmIn').files[0]; if (!f) return;
+  if (fv.src) URL.revokeObjectURL(fv.src);
+  fv.muted = true; fv.src = URL.createObjectURL(f); fv.load();
+  fv.onloadedmetadata = () => { fv.play().then(() => { fv.pause(); fv.currentTime = 0; }).catch(() => {}); };
+  src = { kind: 'file', v: fv, mirror: false };
+  $('vidBtn').hidden = false;
+  ready();
+  $('filmIn').value = '';
+});
+
+function ready() {
+  $('start').hidden = true; $('rec').disabled = false;
+  const h = $('hint');
+  h.textContent = src.kind === 'live'
+    ? 'Glisse la bulle avec ton doigt. Pince pour la grossir. Appuie sur le rouge pour enregistrer.'
+    : 'Place ta bulle, puis appuie sur le rouge : ta vidéo joue et tu peux bouger la bulle pendant ce temps.';
+  h.hidden = false; moved = false;
+}
+
+/* Enregistrement */
+function pickType() {
+  const ts = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+  for (const t of ts) if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) return t;
+  return '';
+}
+function audioTracks() {
+  if (src.kind === 'live') return src.stream.getAudioTracks();
+  if (!ac) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    ac = new AC();
+    const s = ac.createMediaElementSource(fv);
+    dest = ac.createMediaStreamDestination();
+    s.connect(dest); s.connect(ac.destination);
+  }
+  ac.resume();
+  return dest.stream.getAudioTracks();
+}
+function countdown(n) {
+  return new Promise(res => {
+    const c = $('count'); c.hidden = false; c.textContent = n;
+    const iv = setInterval(() => { n--; if (n <= 0) { clearInterval(iv); c.hidden = true; res(); } else c.textContent = n; }, 800);
+  });
+}
+async function startRec() {
+  if (!window.MediaRecorder || !cv.captureStream) { $('hint').textContent = "Ce navigateur ne peut pas enregistrer la vidéo. Essaie avec Safari ou Chrome à jour."; $('hint').hidden = false; return; }
+  const aud = audioTracks();
+  $('rec').disabled = true; $('imgBtn').disabled = true; $('vidBtn').disabled = true; $('hint').hidden = true;
+  if (src.kind === 'live') await countdown(3);
+  else { fv.muted = false; fv.currentTime = 0; try { await fv.play(); } catch (e) {} }
+  const type = pickType();
+  const ms = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...aud]);
+  try { rec = new MediaRecorder(ms, type ? { mimeType: type, videoBitsPerSecond: 5e6 } : {}); }
+  catch (e) { rec = new MediaRecorder(ms); }
+  chunks = [];
+  rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  rec.onstop = () => {
+    ms.getVideoTracks().forEach(t => t.stop());
+    blob = new Blob(chunks, { type: rec.mimeType || type || 'video/webm' });
+    rec = null; showDone();
+  };
+  rec.start(1000);
+  t0 = Date.now(); $('time').textContent = '0:00'; $('time').hidden = false;
+  tick = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); $('time').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }, 250);
+  $('rec').classList.add('on'); $('rec').setAttribute('aria-label', 'Arrêter'); $('rec').disabled = false;
+}
+function stopRec() {
+  if (!rec) return;
+  clearInterval(tick); $('time').hidden = true;
+  $('rec').classList.remove('on'); $('rec').setAttribute('aria-label', 'Enregistrer');
+  if (src.kind === 'file') { fv.pause(); fv.muted = true; }
+  rec.stop();
+}
+fv.addEventListener('ended', () => { if (rec) stopRec(); });
+$('rec').addEventListener('click', () => { if (rec) stopRec(); else startRec(); });
+
+function showDone() {
+  if (outUrl) URL.revokeObjectURL(outUrl);
+  outUrl = URL.createObjectURL(blob);
+  $('out').src = outUrl;
+  $('saveMsg').hidden = true; $('done').hidden = false;
+  $('imgBtn').disabled = false; $('vidBtn').disabled = false;
+}
+$('again').addEventListener('click', () => {
+  $('out').pause(); $('done').hidden = true;
+  if (src && src.kind === 'file') fv.currentTime = 0;
+});
+function say(t) { $('saveMsg').textContent = t; $('saveMsg').hidden = false; }
+$('save').addEventListener('click', async () => {
+  if (!blob) return;
+  const ext = /mp4/.test(blob.type) ? 'mp4' : 'webm';
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const name = 'bulle-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + '.' + ext;
+  if (dl) {
+    try { await dl.save({ filename: name, data: blob }); say('Vidéo sauvegardée.'); }
+    catch (e) {
+      const c = e && e.code;
+      say(c === 'declined' ? 'Sauvegarde annulée.'
+        : c === 'host_unavailable' ? "L'app ne peut pas sauvegarder ici. Ouvre cette page dans ton navigateur pour sauvegarder."
+        : c === 'rate_limited' ? 'Une fenêtre de sauvegarde est déjà ouverte. Réessaie dans un instant.'
+        : "La sauvegarde n'a pas marché. Réessaie.");
+    }
+    return;
+  }
+  try {
+    const f = new File([blob], name, { type: blob.type });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = outUrl; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  say('Téléchargement lancé.');
+});
+}
+</script>
+</body>
+</html>
