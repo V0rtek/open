@@ -10,9 +10,9 @@
 <style>
 :root{color-scheme:dark;--bg:#0c0d0f;--ink:#f4f5f6;--mut:#a3a9b0;--red:#e8251a;--pan:#1d2025;--line:#2c3037}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
+html,body{height:100%;margin:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Inter Tight",system-ui,-apple-system,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
-#app{position:fixed;inset:0;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#app{position:fixed;top:0;left:0;right:0;height:var(--appH,100dvh);display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
 #stage{flex:1;position:relative;display:grid;place-items:center;padding:10px 10px 0}
 canvas{display:block;border-radius:16px;background:#000;touch-action:none}
 #top{position:absolute;top:18px;left:0;right:0;display:flex;justify-content:center;pointer-events:none}
@@ -20,7 +20,7 @@ canvas{display:block;border-radius:16px;background:#000;touch-action:none}
 #time::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--red)}
 #hint{position:absolute;bottom:14px;left:20px;right:20px;text-align:center;font-size:14px;color:#fff;background:rgba(0,0,0,.55);padding:8px 12px;border-radius:12px;pointer-events:none;justify-self:center;max-width:420px}
 #count{position:absolute;inset:0;display:grid;place-items:center;font:700 120px/1 "Inter Tight",system-ui;color:#fff;text-shadow:0 4px 30px rgba(0,0,0,.6);pointer-events:none}
-#bar{display:flex;align-items:center;justify-content:center;gap:14px;padding:14px 12px 16px}
+#bar{display:flex;align-items:center;justify-content:center;gap:14px;padding:12px 12px calc(36px + env(safe-area-inset-bottom))}
 button{font:inherit;color:inherit;cursor:pointer}
 button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .b{min-width:66px;min-height:58px;border:0;border-radius:16px;background:var(--pan);font-weight:600;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 10px}
@@ -30,14 +30,15 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #rec::after{content:"";width:58px;height:58px;border-radius:50%;background:var(--red);transition:all .2s}
 #rec.on::after{width:30px;height:30px;border-radius:7px}
 #rec:disabled{opacity:.35}
-.sheet{position:absolute;inset:0;z-index:5;background:rgba(10,11,13,.94);display:flex;flex-direction:column;justify-content:center;gap:14px;padding:calc(24px + env(safe-area-inset-top)) 22px calc(24px + env(safe-area-inset-bottom));overflow:auto}
+.sheet{position:absolute;inset:0;z-index:5;background:rgba(10,11,13,.94);display:flex;flex-direction:column;padding:calc(24px + env(safe-area-inset-top)) 22px calc(48px + env(safe-area-inset-bottom));overflow:auto}
+.in{margin:auto 0;display:flex;flex-direction:column;gap:14px;transform:translateY(-6vh)}
 .sheet h1{font-size:36px;line-height:1.05;margin:0 0 4px;font-weight:700}
 .sheet p{margin:0;color:var(--mut);max-width:34em}
 .big{width:100%;max-width:440px;min-height:58px;border-radius:16px;border:1px solid var(--line);background:var(--pan);font-weight:600;font-size:17px;padding:12px 16px;display:flex;align-items:center;justify-content:center;gap:10px}
 .pri{background:var(--red);border-color:var(--red);color:#fff}
 .ok::before{content:"✓";font-weight:700;color:#5fd38a}
 .msg{font-size:15px;color:#ffcf99 !important}
-#out{width:100%;max-height:62vh;border-radius:14px;background:#000}
+#out{width:100%;max-height:52vh;border-radius:14px;background:#000}
 .row{display:flex;gap:12px;flex-wrap:wrap}
 .row .big{flex:1 1 140px}
 .hid{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
@@ -61,23 +62,23 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
     <button class="b" id="vidBtn" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3"/></svg>Refilmer</button>
   </div>
 
-  <div class="sheet" id="start">
+  <div class="sheet" id="start"><div class="in">
     <h1>Bulle vidéo</h1>
     <p>Choisis une image de fond, puis allume ta caméra. Tu pourras déplacer ta bulle avec le doigt, même pendant l'enregistrement.</p>
     <button class="big" id="pickImg" type="button">Choisir l'image de fond</button>
     <button class="big pri" id="camBtn" type="button">Allumer la caméra</button>
     <p class="msg" id="camMsg" hidden></p>
     <button class="big pri" id="filmBtn" type="button" hidden>Me filmer avec la caméra du téléphone</button>
-  </div>
+  </div></div>
 
-  <div class="sheet" id="done" hidden>
+  <div class="sheet" id="done" hidden><div class="in">
     <video id="out" controls playsinline></video>
     <div class="row">
       <button class="big" id="again" type="button">Recommencer</button>
       <button class="big pri" id="save" type="button">Sauvegarder</button>
     </div>
     <p class="msg" id="saveMsg" hidden></p>
-  </div>
+  </div></div>
 
   <input type="file" accept="image/*" id="imgIn" class="hid" tabindex="-1">
   <input type="file" accept="video/*" capture="user" id="filmIn" class="hid" tabindex="-1">
@@ -89,6 +90,9 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 const $ = id => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d'), stage = $('stage');
 const lv = $('lv'), fv = $('fv');
+const vvp = window.visualViewport;
+function setH() { document.documentElement.style.setProperty('--appH', Math.round(vvp ? vvp.height : innerHeight) + 'px'); }
+setH(); addEventListener('resize', setH); if (vvp) vvp.addEventListener('resize', setH);
 let W = 720, H = 1280;
 let bg = null, src = null, rec = null, chunks = [], blob = null, outUrl = null, t0 = 0, tick = null, moved = false;
 let ac = null, dest = null, dl = null;
